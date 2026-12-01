@@ -1,3 +1,4 @@
+# Save as: .github/workflows/unity-ci.yml  (replace the contents of your existing workflow file)
 name: Resume tests and Windows build
 
 on:
@@ -64,11 +65,8 @@ jobs:
         with:
           unityVersion: auto
           targetPlatform: StandaloneWindows64
-
-      - name: Write commit hash next to the build
-        run: |
-          echo "commit: ${{ github.sha }}" > build/StandaloneWindows64/version.txt
-          echo "built:  $(date -u)" >> build/StandaloneWindows64/version.txt
+          buildName: MissionSlice
+          buildMethod: MissionSliceBuild.BuildWindows
 
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
