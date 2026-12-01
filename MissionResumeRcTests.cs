@@ -1,45 +1,277 @@
-// PIT QUIT CASES (pit status inferred from Mission Zone + Mission Beat only)
+MissionResumeRcTests
+ · CS
+using System.Linq;
+using NUnit.Framework;
+using UnityEngine;
+ 
+// =====================================================================
+// RESUME RULE
+//   On relaunch the player returns to lastSafePosition, not to a live
+//   position that may be mid-fall. Falling and isFalling are never saved.
+//   Saved: position, health, lootPickedUp, chestsOpened, enemiesDefeated.
+//   Not saved: timers, camera shake, input buffer, engagedEnemies, Score
+//   (Score = enemiesDefeated.Count * 100, so it comes back by itself).
+//   Restore must run AFTER Awake() so it overwrites the chest defaults.
+//
+// PIT QUIT CASES (inferred from Mission Zone + Mission Beat only)
 //   Fall:       RC-10, RC-17
 //   Near edge:  RC-09, RC-11, RC-16, RC-18
 //   Borderline: RC-12
+//   Mid-jump:   RC-06 (is the bridge over a pit? unknown)
 // The capture has no isNearPit / lastSafePosition columns, so expected
-// resume positions for these rows are unverified.
-// Test-only setup values (not from the capture): maxHealth = 20, ENEMY-12 engaged in Combat rows.
-I compared all 20 cases in MissionResumeRcTests.cs against your capture field by field. They match on every value the capture contains. I did this by reading both, not by running anything.
-
-What matches (20 of 20)
-
-Order and IDs: RC-01 to RC-20 in capture order, with no gaps or duplicates.
-Captured position: all 20 x/y/z values are copied exactly, including the odd ones like RC-06 (8.35, 19.35, 14.2), RC-10 (66.75, -6.4, 23.1) and RC-17 (138.15, -11.2, 64.85).
-Health: all 20 values match, from 20 at RC-01 down to 4 at RC-17.
-Loot, chests, enemies: the counts match for every row. The tests build IDs as LOOT-01 to LOOT-N (and likewise for chests and enemies). I checked that every capture list is an unbroken run from 01, so the generated IDs equal the capture's.
-Motion state: each is mapped from the capture: Grounded, In Combat, Opening Chest, Jumping or Falling.
-
-Where the tests go beyond the capture
-These aren't mismatches. They are places where the capture is silent and I made a choice:
-
-Grounded resume positions are assumed equal to the captured position. For 15 rows, the expected resume point is the live position at quit. The real rule is "resume at lastSafePosition", and the capture doesn't record whether the player was near a pit. Two rows are the riskiest guesses. RC-09 is "walking down the ledge path toward Pit A", and RC-18 is crossing stepping stones past Pit B. If either was near a pit edge, the true safe point differs. I'd treat both as candidates for "requires additional data" unless you know they were safe.
-Five positions are explicitly left open. RC-06, 10, 11, 16 and 17 have no resume position, and those tests finish Inconclusive after the other four fields pass.
-Test-only setup values. Max health 20 and the engaged enemy ENEMY-12 for Combat rows are my setup assumptions. They don't come from the capture and don't affect the expected values.
-Chest-in-progress rows. RC-04, 13 and 19 are captured while opening a chest, and the capture already lists that chest as opened. The tests expect it opened
-Resume Case ID	Interruption Type	Platform	Mission Beat	Time Into Mission (s)	Motion State	Position X	Position Y	Position Z	Health	Loot Picked Up	Chests Opened	Enemies Defeated	Mission Zone	Captured On	Pit Quit Label	Near Pit (inferred)	Last Safe X	Last Safe Y	Last Safe Z	Notes
-RC-01	other_sudden_shutdown	Windows	Standing at spawn just after the mission intro	15	Grounded	-52	12	4.5	20	none	none	none	Spawn Meadow	2026-10-06	none	N				
-RC-02	switch_sleep_suspend	Nintendo Switch	Picking up the iron sword by the spawn campfire	48	Grounded	-44.25	12	6.1	20	LOOT-01	none	none	Spawn Meadow	2026-10-07	none	N				
-RC-03	ios_phone_call	iOS	Fighting the second zombie at the meadow fence	96	In Combat	-33.8	12	9.4	15	LOOT-01	none	ENEMY-01	Spawn Meadow	2026-10-09	none	N				
-RC-04	android_phone_call	Android	Opening the meadow supply chest by the windmill	142	Opening Chest	-24.6	12	11.2	15	LOOT-01	CHEST-01	ENEMY-01;ENEMY-02	Spawn Meadow	2026-10-12	none	N				Chest already listed as opened
-RC-05	switch_sleep_suspend	Nintendo Switch	Stepping onto the rope bridge after the meadow chest	205	Grounded	-16.4	18	12.75	17	LOOT-01;LOOT-02	CHEST-01	ENEMY-01;ENEMY-02	Rope Bridge	2026-10-13	none	N				
-RC-06	switch_sleep_suspend	Nintendo Switch	Jumping over the rope knot on the bridge deck	268	Jumping	8.35	19.35	14.2	17	LOOT-01;LOOT-02;LOOT-03	CHEST-01	ENEMY-01;ENEMY-02	Rope Bridge	2026-10-14	check	?	NEEDED	NEEDED	NEEDED	Mid-jump about 1.35 above deck; does the bridge cross a pit?
-RC-07	android_phone_call	Android	Fighting the skeleton archer below the far bridge tower	331	In Combat	31.1	18	16.8	11	LOOT-01;LOOT-02;LOOT-03	CHEST-01	ENEMY-01;ENEMY-02;ENEMY-03	Rope Bridge	2026-10-16	none	N				
-RC-08	switch_sleep_suspend	Nintendo Switch	Standing at the far end of the rope bridge after the tower chest	412	Grounded	46.5	18	19.3	14	LOOT-01;LOOT-02;LOOT-03;LOOT-04	CHEST-01;CHEST-02	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04	Rope Bridge	2026-10-19	none	N				
-RC-09	ios_phone_call	iOS	Walking down the ledge path toward Pit A	427	Grounded	56.2	10	21.9	14	LOOT-01;LOOT-02;LOOT-03;LOOT-04	CHEST-01;CHEST-02	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04	Pit A	2026-10-20	PitQuit: near edge	Y	NEEDED	NEEDED	NEEDED	Ledge path; resume = quit position is unverified
-RC-10	switch_sleep_suspend	Nintendo Switch	Fell off the Pit A ledge path while dodging the creeper	468	Falling	66.75	-6.4	23.1	14	LOOT-01;LOOT-02;LOOT-03;LOOT-04	CHEST-01;CHEST-02	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04	Pit A	2026-10-21	PitQuit: fall	Y	NEEDED	NEEDED	NEEDED	Must resume at last safe position, not the fall position
-RC-11	other_sudden_shutdown	Windows	Fighting the creeper on the Pit A far ledge	540	In Combat	88.4	10	25.6	9	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05	CHEST-01;CHEST-02	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04	Pit A	2026-10-23	PitQuit: near edge	Y	NEEDED	NEEDED	NEEDED	Combat on ledge; knockback risk
-RC-12	ios_phone_call	iOS	Entering the mineshaft past the Pit A far ledge	612	Grounded	97.3	4	31.5	13	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05	CHEST-01;CHEST-02	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05	Mineshaft	2026-10-26	PitQuit: borderline	?	NEEDED	NEEDED	NEEDED	Probably safe; capture does not say
-RC-13	switch_sleep_suspend	Nintendo Switch	Opening the first chest in the mineshaft	688	Opening Chest	104.8	3	38.2	13	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05	CHEST-01;CHEST-02;CHEST-03	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05	Mineshaft	2026-10-27	none	N				Chest already listed as opened
-RC-14	android_phone_call	Android	Fighting two cave spiders by the mine cart rails	755	In Combat	112.6	2.5	44.75	8	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06	CHEST-01;CHEST-02;CHEST-03	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06	Mineshaft	2026-10-29	none	N				
-RC-15	other_sudden_shutdown	Nintendo Switch	Walking out of the lower mineshaft tunnel after the second and third chests	842	Grounded	126.9	2	55.4	10	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06;LOOT-07;LOOT-08	CHEST-01;CHEST-02;CHEST-03;CHEST-04;CHEST-05	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06;ENEMY-07;ENEMY-08;ENEMY-09	Mineshaft	2026-11-02	none	N				
-RC-16	ios_phone_call	iOS	Fighting the zombie guard on the Pit B rim	921	In Combat	133.4	4	63.1	6	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06;LOOT-07;LOOT-08	CHEST-01;CHEST-02;CHEST-03;CHEST-04;CHEST-05	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06;ENEMY-07;ENEMY-08;ENEMY-09	Pit B	2026-11-03	PitQuit: near edge	Y	NEEDED	NEEDED	NEEDED	Combat on rim; knockback risk
-RC-17	android_phone_call	Android	Knocked into Pit B by the zombie guard's hit	978	Falling	138.15	-11.2	64.85	4	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06;LOOT-07;LOOT-08	CHEST-01;CHEST-02;CHEST-03;CHEST-04;CHEST-05	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06;ENEMY-07;ENEMY-08;ENEMY-09	Pit B	2026-11-05	PitQuit: fall	Y	NEEDED	NEEDED	NEEDED	Must resume at last safe position, not the fall position
-RC-18	other_sudden_shutdown	Android	Crossing the stepping stones past Pit B after the rim chest	1064	Grounded	146.2	6	70.3	9	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06;LOOT-07;LOOT-08;LOOT-09	CHEST-01;CHEST-02;CHEST-03;CHEST-04;CHEST-05;CHEST-06	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06;ENEMY-07;ENEMY-08;ENEMY-09;ENEMY-10	Pit B	2026-11-07	PitQuit: near edge	Y	NEEDED	NEEDED	NEEDED	Stepping stones; resume = quit position is unverified
-RC-19	switch_sleep_suspend	Nintendo Switch	Opening the antechamber chest at the Boss Cavern gate	1185	Opening Chest	158.75	5.5	78.6	9	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06;LOOT-07;LOOT-08;LOOT-09	CHEST-01;CHEST-02;CHEST-03;CHEST-04;CHEST-05;CHEST-06;CHEST-07	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06;ENEMY-07;ENEMY-08;ENEMY-09;ENEMY-10	Boss Cavern	2026-11-10	none	N				Chest already listed as opened
-RC-20	ios_phone_call	iOS	Fighting the second boss guard inside the Boss Cavern	1342	In Combat	171.4	5	85.2	7	LOOT-01;LOOT-02;LOOT-03;LOOT-04;LOOT-05;LOOT-06;LOOT-07;LOOT-08;LOOT-09;LOOT-10	CHEST-01;CHEST-02;CHEST-03;CHEST-04;CHEST-05;CHEST-06;CHEST-07;CHEST-08	ENEMY-01;ENEMY-02;ENEMY-03;ENEMY-04;ENEMY-05;ENEMY-06;ENEMY-07;ENEMY-08;ENEMY-09;ENEMY-10;ENEMY-11	Boss Cavern	2026-11-12	none	N
+// resume positions for these rows are unverified. RC-06, 10, 11, 16, 17
+// finish Inconclusive after the other fields pass.
+//
+// Test-only setup values (NOT from the capture): maxHealth = 20,
+// ENEMY-12 engaged in Combat rows.
+// =====================================================================
+public class MissionResumeRcTests
+{
+    // ---------------------------------------------------------------
+    // ADAPTER: these three methods are the only place that touches your
+    // real API. The names below are ASSUMED. Change them to match.
+    // ---------------------------------------------------------------
+    enum Motion { Grounded, InCombat, OpeningChest, Jumping, Falling }
+ 
+    static MissionStateMachine NewMission()
+    {
+        // TODO: create the mission the way your other tests do
+        // (GameObject + AddComponent so Awake() runs).
+        var go = new GameObject("Mission");
+        return go.AddComponent<MissionStateMachine>();
+    }
+ 
+    static void ApplyCapture(MissionStateMachine sm, Vector3 pos, int health,
+        string[] loot, string[] chests, string[] enemies, Motion motion)
+    {
+        // TODO: replace with your real setters / test hooks.
+        sm.SetTestPosition(pos);
+        sm.SetTestHealth(health);
+        foreach (var id in loot) sm.PickUpLoot(id);
+        foreach (var id in chests) sm.OpenChest(id);
+        foreach (var id in enemies) sm.DefeatEnemy(id);
+        if (motion == Motion.InCombat) sm.SetTestEngaged("ENEMY-12");
+        if (motion == Motion.Falling) sm.SetTestFalling(true);
+    }
+ 
+    static MissionStateMachine QuitAndRelaunch(MissionStateMachine sm)
+    {
+        // TODO: use your real save + restore calls.
+        var data = MissionSaveData.From(sm);
+        Object.DestroyImmediate(sm.gameObject);
+        var fresh = NewMission();   // Awake() has set chests to false here
+        fresh.Restore(data);        // must overwrite those defaults
+        return fresh;
+    }
+ 
+    // ---------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------
+    static string[] Ids(string prefix, int n) =>
+        Enumerable.Range(1, n).Select(i => $"{prefix}-{i:00}").ToArray();
+ 
+    static MissionStateMachine Run(Vector3 pos, int health, int loot, int chests,
+        int enemies, Motion motion)
+    {
+        var sm = NewMission();
+        ApplyCapture(sm, pos, health, Ids("LOOT", loot), Ids("CHEST", chests),
+            Ids("ENEMY", enemies), motion);
+        return QuitAndRelaunch(sm);
+    }
+ 
+    static void AssertProgress(MissionStateMachine sm, int health, int loot,
+        int chests, int enemies)
+    {
+        Assert.AreEqual(health, sm.currentHealth, "health");
+        CollectionAssert.AreEquivalent(Ids("LOOT", loot), sm.lootPickedUp, "loot");
+        foreach (var id in Ids("CHEST", 8))
+            Assert.AreEqual(Ids("CHEST", chests).Contains(id), sm.chestsOpened[id], id);
+        CollectionAssert.AreEquivalent(Ids("ENEMY", enemies), sm.enemiesDefeated, "enemies");
+        Assert.AreEqual(enemies * 100, sm.Score, "score derived from enemiesDefeated");
+        Assert.IsFalse(sm.isFalling, "isFalling must never be restored");
+    }
+ 
+    static void AssertPosition(MissionStateMachine sm, Vector3 expected) =>
+        Assert.That(Vector3.Distance(expected, sm.playerPosition), Is.LessThan(0.001f));
+ 
+    // ---------------------------------------------------------------
+    // Normal rows: resume = quit position
+    // ---------------------------------------------------------------
+    [Test]
+    public void RC01_Grounded_SpawnMeadow()
+    {
+        var p = new Vector3(-52f, 12f, 4.5f);
+        var sm = Run(p, 20, 0, 0, 0, Motion.Grounded);
+        AssertProgress(sm, 20, 0, 0, 0); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC02_Grounded_PickedUpIronSword()
+    {
+        var p = new Vector3(-44.25f, 12f, 6.1f);
+        var sm = Run(p, 20, 1, 0, 0, Motion.Grounded);
+        AssertProgress(sm, 20, 1, 0, 0); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC03_InCombat_MeadowFence()
+    {
+        var p = new Vector3(-33.8f, 12f, 9.4f);
+        var sm = Run(p, 15, 1, 0, 1, Motion.InCombat);
+        AssertProgress(sm, 15, 1, 0, 1); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC04_OpeningChest_ChestStaysOpened()
+    {
+        var p = new Vector3(-24.6f, 12f, 11.2f);
+        var sm = Run(p, 15, 1, 1, 2, Motion.OpeningChest);
+        AssertProgress(sm, 15, 1, 1, 2); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC05_Grounded_RopeBridgeStart()
+    {
+        var p = new Vector3(-16.4f, 18f, 12.75f);
+        var sm = Run(p, 17, 2, 1, 2, Motion.Grounded);
+        AssertProgress(sm, 17, 2, 1, 2); AssertPosition(sm, p);
+    }
+ 
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC06_PitQuit_MidJump_BridgeDeck()
+    {
+        var p = new Vector3(8.35f, 19.35f, 14.2f);
+        var sm = Run(p, 17, 3, 1, 2, Motion.Jumping);
+        AssertProgress(sm, 17, 3, 1, 2);
+        // RC-06: mid-jump on bridge deck; resume position not captured.
+        Assert.Inconclusive("RC-06: resume position not captured; unknown if bridge crosses a pit.");
+    }
+ 
+    [Test]
+    public void RC07_InCombat_SkeletonArcher()
+    {
+        var p = new Vector3(31.1f, 18f, 16.8f);
+        var sm = Run(p, 11, 3, 1, 3, Motion.InCombat);
+        AssertProgress(sm, 11, 3, 1, 3); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC08_Grounded_FarEndOfBridge()
+    {
+        var p = new Vector3(46.5f, 18f, 19.3f);
+        var sm = Run(p, 14, 4, 2, 4, Motion.Grounded);
+        AssertProgress(sm, 14, 4, 2, 4); AssertPosition(sm, p);
+    }
+ 
+    // ---------------------------------------------------------------
+    // Pit cases
+    // ---------------------------------------------------------------
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC09_PitQuit_NearEdge_LedgePath()
+    {
+        var p = new Vector3(56.2f, 10f, 21.9f);
+        var sm = Run(p, 14, 4, 2, 4, Motion.Grounded);
+        AssertProgress(sm, 14, 4, 2, 4); AssertPosition(sm, p);
+        Assert.Inconclusive("RC-09: capture lacks isNearPit/lastSafePosition. Resume point assumed = quit position (56.2, 10, 21.9); unverified for a ledge-path quit.");
+    }
+ 
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC10_PitQuit_Fall_PitALedge()
+    {
+        var fall = new Vector3(66.75f, -6.4f, 23.1f);
+        var sm = Run(fall, 14, 4, 2, 4, Motion.Falling);
+        AssertProgress(sm, 14, 4, 2, 4);
+        Assert.AreNotEqual(Phase.Falling, sm.Phase, "must not resume mid-fall");
+        Assert.Greater(Vector3.Distance(fall, sm.playerPosition), 0.5f,
+            "must resume at last safe position, not the fall position");
+        Assert.Inconclusive("RC-10: Falling. Resume must be the last safe position before the fall, not (66.75, -6.4, 23.1). Safe position not captured.");
+    }
+ 
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC11_PitQuit_NearEdge_CombatPitAFarLedge()
+    {
+        var p = new Vector3(88.4f, 10f, 25.6f);
+        var sm = Run(p, 9, 5, 2, 4, Motion.InCombat);
+        AssertProgress(sm, 9, 5, 2, 4);
+        Assert.Inconclusive("RC-11: combat on Pit A far ledge. Knockback risk; lastSafePosition not captured.");
+    }
+ 
+    [Test, Category("PitQuit")]
+    public void RC12_PitQuit_Borderline_MineshaftEntrance()
+    {
+        var p = new Vector3(97.3f, 4f, 31.5f);
+        var sm = Run(p, 13, 5, 2, 5, Motion.Grounded);
+        AssertProgress(sm, 13, 5, 2, 5); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC13_OpeningChest_MineshaftChest()
+    {
+        var p = new Vector3(104.8f, 3f, 38.2f);
+        var sm = Run(p, 13, 5, 3, 5, Motion.OpeningChest);
+        AssertProgress(sm, 13, 5, 3, 5); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC14_InCombat_CaveSpiders()
+    {
+        var p = new Vector3(112.6f, 2.5f, 44.75f);
+        var sm = Run(p, 8, 6, 3, 6, Motion.InCombat);
+        AssertProgress(sm, 8, 6, 3, 6); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC15_Grounded_LowerMineshaftTunnel()
+    {
+        var p = new Vector3(126.9f, 2f, 55.4f);
+        var sm = Run(p, 10, 8, 5, 9, Motion.Grounded);
+        AssertProgress(sm, 10, 8, 5, 9); AssertPosition(sm, p);
+    }
+ 
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC16_PitQuit_NearEdge_CombatPitBRim()
+    {
+        var p = new Vector3(133.4f, 4f, 63.1f);
+        var sm = Run(p, 6, 8, 5, 9, Motion.InCombat);
+        AssertProgress(sm, 6, 8, 5, 9);
+        Assert.Inconclusive("RC-16: combat on Pit B rim. Knockback risk; lastSafePosition not captured.");
+    }
+ 
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC17_PitQuit_Fall_PitB()
+    {
+        var fall = new Vector3(138.15f, -11.2f, 64.85f);
+        var sm = Run(fall, 4, 8, 5, 9, Motion.Falling);
+        AssertProgress(sm, 4, 8, 5, 9);
+        Assert.AreNotEqual(Phase.Falling, sm.Phase, "must not resume mid-fall");
+        Assert.Greater(Vector3.Distance(fall, sm.playerPosition), 0.5f,
+            "must resume at last safe position, not the fall position");
+        Assert.Inconclusive("RC-17: Falling. Resume must be the last safe position before the fall, not (138.15, -11.2, 64.85). Safe position not captured.");
+    }
+ 
+    [Test, Category("PitQuit"), Category("RequiresAdditionalData")]
+    public void RC18_PitQuit_NearEdge_SteppingStones()
+    {
+        var p = new Vector3(146.2f, 6f, 70.3f);
+        var sm = Run(p, 9, 9, 6, 10, Motion.Grounded);
+        AssertProgress(sm, 9, 9, 6, 10); AssertPosition(sm, p);
+        Assert.Inconclusive("RC-18: stepping stones past Pit B. Resume point assumed = quit position (146.2, 6, 70.3); unverified.");
+    }
+ 
+    [Test]
+    public void RC19_OpeningChest_AntechamberChest()
+    {
+        var p = new Vector3(158.75f, 5.5f, 78.6f);
+        var sm = Run(p, 9, 9, 7, 10, Motion.OpeningChest);
+        AssertProgress(sm, 9, 9, 7, 10); AssertPosition(sm, p);
+    }
+ 
+    [Test]
+    public void RC20_InCombat_BossCavern()
+    {
+        var p = new Vector3(171.4f, 5f, 85.2f);
+        var sm = Run(p, 7, 10, 8, 11, Motion.InCombat);
+        AssertProgress(sm, 7, 10, 8, 11); AssertPosition(sm, p);
+    }
+}
+ 
