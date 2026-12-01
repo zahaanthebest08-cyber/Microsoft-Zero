@@ -1,4 +1,3 @@
-# Save as: .github/workflows/unity-ci.yml  (replace the contents of your existing workflow file)
 name: Resume tests and Windows build
 
 on:
